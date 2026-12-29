@@ -165,7 +165,8 @@ const K={
   {i:'🎆',t:'Dernier cycle avant le Nouvel An',d:'Dernière ligne droite avant le Nouvel An keplérien !',s:'Les sondages donnent toutes les colonies gagnantes. Les sondages se trompent souvent.'}],
  PHASES:[['☄️','Événement',20],['🎛️','Décisions',150],['🤝','Échanges',60],['📊','Bilan',30]],
  DUELS:{tap:{n:'Course au tap',i:'👆',d:'Tapote le plus vite possible pendant 10 secondes !'},reflex:{n:'Réflexe',i:'⚡',d:'Touche l’écran dès qu’il devient vert. Trop tôt = éliminé !'}},
- DIL_CY:[3,5,7,9,11]
+ DIL_CY:[3,5,7,9,11],
+ MAXCREW:5
 };
 /* ================= DILEMMES DE COLONIE ================= */
 const DILEMMAS=[
@@ -274,8 +275,8 @@ function gz(G,key,v){const it={t:fillT(pick(GZ[key]),v||{}),p:PRI[key]||3,k:key}
 const nmOf=(G,id)=>id&&G.players[id]?G.players[id].name:'un colon anonyme';
 const roleN=(G,ci,r)=>nmOf(G,holder(G,ci,r));
 const govN=(G,ci)=>G.cols[ci].gov?nmOf(G,G.cols[ci].gov):'le conseil des sages';
-function headlines(G){const N=G.news||[];const g=N.map((x,i)=>({...x,i})).filter(x=>!x.f&&!x.rum).sort((a,b)=>b.p-a.p||b.i-a.i);const r=N.find(x=>x.rum);
- const out=[g[0],r,g[1]].filter(Boolean);const f=N.filter(x=>x.f).reverse();for(const x of f){if(out.length>=3)break;out.push(x);}return out.slice(0,3);}
+function headlines(G,n=3){const N=(G.news||[]).filter(x=>!x.omen);const g=N.map((x,i)=>({...x,i})).filter(x=>!x.f&&!x.rum).sort((a,b)=>b.p-a.p||b.i-a.i);const r=N.find(x=>x.rum);
+ const out=[g[0],r,...g.slice(1,n-1)].filter(Boolean);const f=N.filter(x=>x.f).reverse();for(const x of f){if(out.length>=n)break;out.push(x);}return out.slice(0,n);}
 function filler(G){if(!G.fill)G.fill=[];let free=FILL.map((_,i)=>i).filter(i=>!G.fill.includes(i));if(!free.length){G.fill=[];free=FILL.map((_,i)=>i);}
  const i=pick(free);G.fill.push(i);const names=G.order.map(id=>G.players[id].name);const cols=G.cols.map(c=>c.name);
  const c1=pick(cols),c2=pick(cols.filter(x=>x!==c1))||c1;G.news.push({t:fillT(FILL[i],{p:names.length?pick(names):'Un colon',c1,c2}),p:1,f:true});}
@@ -377,7 +378,7 @@ function act(G,pid,a){const p=G.players[pid];if(!p)return 'Joueur inconnu';if(!a
   D.agr={ra:['r','n','g'].includes(a.ra)?a.ra:'n',ir:!!a.ir,ok:true};return null;}
  case 'exp':{const e=need(1,'Ce n’est pas la phase de décisions');if(e)return e;if(!p.roles.includes('exp'))return 'Réservé à l’explorateur';
   if(a.z==='none'){D.exp={z:'none',crew:0,ok:true};return null;}
-  const crew=clamp(a.crew,1,5);const er=zoneErr(G,ci,a.z,crew);if(er)return er;D.exp={z:a.z,crew,ok:true};clampIng(G,ci);return null;}
+  const crew=clamp(a.crew,1,K.MAXCREW);const er=zoneErr(G,ci,a.z,crew);if(er)return er;D.exp={z:a.z,crew,ok:true};clampIng(G,ci);return null;}
  case 'vote':{const e=need(1,'Ce n’est pas la phase de décisions');if(e)return e;if(!voters(G,ci).includes(pid))return 'Pas de vote pour toi ce cycle';
   const m=members(G,ci);
   if(cy===1&&(!K.BLD[a.v]||!bldVisible(G,a.v)))return 'Bâtiment inconnu';
@@ -491,7 +492,7 @@ function finishBilan(G){const cy=G.cycle,S=G.sabs.filter(s=>s.cy===cy);const {st
   gz(G,s.seen?'sabSeen':'sab',{t:T.name,a:G.cols[s.from].name,x:X.i+' '+X.n,p:govN(G,s.seen?s.from:s.to)});});
  if(G.rum&&G.rum.text)G.news.push({t:'🗣️ On murmure que… '+G.rum.text,p:0,rum:true});
  filler(G);
- G.report=st.map(o=>o.r);G.cols.forEach((c,ci)=>{const i=G.dec[ci].ing;c.lastIng={se:i.se,pu:i.pu,mi:i.mi};});G.hist.push(G.cols.map(score));
+ G.paper={cy,items:headlines(G,5).map(x=>({t:x.t,rum:!!x.rum}))};G.report=st.map(o=>o.r);G.cols.forEach((c,ci)=>{const i=G.dec[ci].ing;c.lastIng={se:i.se,pu:i.pu,mi:i.mi};});G.hist.push(G.cols.map(score));
  const snap=snapCycle(G);snap.forEach((s,ci)=>{const r=G.report[ci];s.out={dc:r.dc,dm:r.dm,short:r.short,exp:r.expTxt,sab:r.sab,notes:r.notes,score:r.score,lost:r.lost,born:r.born};});
  G.log.push({cy,cols:snap,rum:G.rum&&G.rum.text?{by:nmOf(G,G.rum.pid),text:G.rum.text}:null,duel:G.duel?{game:G.duel.game,list:G.duel.list.map(x=>({z:x.z,win:x.win,parts:x.parts.map(q=>({ci:q.ci,n:nmOf(G,q.pid),score:q.score,bonus:q.bonus}))}))}:null});
  G.pb=null;}
@@ -547,7 +548,7 @@ function tbResolve(G){const T=G.tb;if(!T||T.status!=='live')return;const best=Ma
 function tbBlocked(G){const T=G.tb;if(!T||T.win!=null)return false;const n=G.cols.length,rv=G.rev||0;return n-rv<=T.parts.length;}
 /* ================= VUES RÉSEAU : publique / privée ================= */
 const stampOf=G=>[G.phase,G.cycle,G.step,G.brief,G.pb?1:0,G.duel?G.duel.status:'',G.report?1:0].join('|');
-function pubView(G){const P=JSON.parse(JSON.stringify(G));delete P.sec;P.log=[];P.pb=G.pb?{on:1}:null;P.fill=null;P.dils=null;P.rumUsed=null;P.art=null;
+function pubView(G){const P=JSON.parse(JSON.stringify(G));P.news=(G.news||[]).filter(x=>x.omen);delete P.sec;P.log=[];P.pb=G.pb?{on:1}:null;P.fill=null;P.dils=null;P.rumUsed=null;P.art=null;
  if(P.eclipse>P.cycle)P.eclipse=0;
  P.cols.forEach(c=>{c.w=c.f=c.o=null;c.sab=null;c.lastIng=null;});
  const d={};Object.keys(G.dec||{}).forEach(ci=>{const D=G.dec[ci];const ones=o=>Object.fromEntries(Object.keys(o||{}).map(k=>[k,1]));
@@ -628,7 +629,7 @@ const fmt=n=>Number(n).toLocaleString('fr-FR');
 const tmr=()=>`<span class="tmr mono"></span>`;
 const phaseChips=()=>`<div class="phs">${K.PHASES.map((p,i)=>`<span class="ph ${i===G.step?'on':''}">${p[0]} ${p[1]}</span>`).join('')}</div>`;
 const evHTML=()=>eventsOf(G,G.cycle).map(e=>`<div class="ev"><b>${e.i} ${e.t}</b><div>${e.d}</div>${e.s?`<div class="story">${e.s}</div>`:''}</div>`).join('');
-const gazette=()=>{const H=headlines(G);return `<div class="gz"><div class="gz-head"><span class="gz-title">📰 LE KEPLER ENCHAÎNÉ</span><span class="gz-ed">Édition du cycle ${G.cycle} · Prix : 2 ⛏️</span></div>${H.length?`<div class="gz-une">${esc(H[0].t)}</div>${H.length>1?`<div class="gz-sub">${H.slice(1).map(n=>`<div class="${n.rum?'gz-rum':''}">${esc(n.t)}</div>`).join('')}</div>`:''}`:'<div class="gz-sub"><div>Rien à signaler. La rédaction fait la sieste.</div></div>'}</div>`;};
+const gazette=()=>{const P=G.paper;const H=P?P.items:headlines(G);const om=(G.news||[]).find(x=>x.omen);return `<div class="gz"><div class="gz-head"><span class="gz-title">📰 LE KEPLER ENCHAÎNÉ</span><span class="gz-ed">${P?'Édition du bilan · cycle '+P.cy:'Édition spéciale atterrissage'} · Prix : 2 ⛏️</span></div>${om?`<div class="gz-sub"><div><b>Dernière minute :</b> ${esc(om.t)}</div></div>`:''}${H.length?`<div class="gz-une">${esc(H[0].t)}</div>${H.length>1?`<div class="gz-sub">${H.slice(1).map(n=>`<div class="${n.rum?'gz-rum':''}">${esc(n.t)}</div>`).join('')}</div>`:''}`:'<div class="gz-sub"><div>Rien à signaler. La rédaction fait la sieste.</div></div>'}</div>`;};
 const specialHTML=()=>{const S=G.special;if(!S)return '';return `<div class="gz gz-sp"><div class="gz-head"><span class="gz-title">📰 LE KEPLER ENCHAÎNÉ</span><span class="gz-ed">🎆 ÉDITION SPÉCIALE NOUVEL AN · Prix exceptionnel : 5 ⛏️</span></div><div class="gz-big">${esc(S.une)}</div><div class="gz-chapo">${esc(S.sous)}</div><div class="gz-cols">${S.items.map(t=>`<div>${esc(t)}</div>`).join('')}</div></div>`;};
 /* ---------- orbite ---------- */
 function orbitSVG(){let st='';for(let i=0;i<55;i++)st+=`<circle cx="${(i*53+7)%240}" cy="${(i*97+13)%240}" r="${i%4?0.6:1.1}" fill="#ffedd5" opacity="${(0.2+(i%5)/10).toFixed(2)}"/>`;
@@ -866,7 +867,7 @@ function pCycle(pid){const p=G.players[pid],ci=p.col,c=G.cols[ci],D=G.dec[ci],cy
   ${r.short.length?`<tr><td>🚨</td><td class="ko">Pénurie de ${r.short.join(' et ')}</td></tr>`:''}</table>${hideScores()?rankLine(ci):`<div class="big">🏆 ${fmt(r.score)}</div>`}</div>`+spyCard(ci,isGov);}
  if(G.step===1){let h='';const m=members(G,ci);
   if(voters(G,ci).includes(pid)){const v=D.votes[pid];
-   if(cy===1)h+=`<div class="card"><h3>🗳️ Votez pour votre premier bâtiment (offert)</h3>${['serre','puits','mine','centrale','habitat'].map(b=>optR('v1',b,`${K.BLD[b].i} <b>${K.BLD[b].n}</b> <span class="mu">${K.BLD[b].d}</span>`,v===b)).join('')}<button class="btn" data-a="vote" data-g="v1">Voter</button> ${okTag(v!=null)}</div>`;
+   if(cy===1)h+=`<div class="card"><h3>🗳️ Votez pour votre premier bâtiment (offert)</h3>${['serre','puits','mine','centrale','habitat'].map(b=>optR('v1',b,`${K.BLD[b].i} <b>${K.BLD[b].n}</b> <span class="mu">${K.BLD[b].d}</span>`,v===b)).join('')}<p class="mu" style="margin:8px 0 2px">🔒 Bientôt constructibles :</p>${Object.entries(K.BLD).filter(([k])=>!bldVisible(G,k)).sort((x,y)=>x[1].from-y[1].from).map(([k,B])=>`<div class="opt lockb" aria-disabled="true">🔒 ${B.i} <b>${B.n}</b> · ${B.c} ⛏️ <span class="chip">cycle ${B.from}</span><br><span class="mu">${B.d}</span></div>`).join('')}<button class="btn" data-a="vote" data-g="v1">Voter</button> ${okTag(v!=null)}</div>`;
    if(cy===2)h+=`<div class="card"><h3>🗳️ Élisez votre gouverneur (vote secret)</h3>${m.map(id=>optR('v2',id,pn(id)+(id===pid?' (toi)':''),v===id)).join('')}<button class="btn" data-a="vote" data-g="v2">Voter</button> ${okTag(v!=null)}</div>`;
    if(cy===8)h+=`<div class="card"><h3>⚖️ Motion de défiance contre ${pn(c.gov)}</h3><p class="mu">Le gouverneur est destitué si tous les autres colons votent pour le remplacer (−10 😊).</p>${optR('v8','keep','✋ Garder '+pn(c.gov),v==='keep')}${m.filter(id=>id!==c.gov).map(id=>optR('v8','rep:'+id,'🔄 Remplacer par '+pn(id),v==='rep:'+id)).join('')}<button class="btn" data-a="vote" data-g="v8">Voter</button> ${okTag(v!=null)}</div>`;}
   if(cy===8&&isGov)h+=`<div class="card mu">⚖️ Tes colons votent la motion de défiance…</div>`;
@@ -879,11 +880,11 @@ function pCycle(pid){const p=G.players[pid],ci=p.col,c=G.cols[ci],D=G.dec[ci],cy
    h+=`<div class="card"><h3>🌱 Nourrir la colonie</h3><p class="mu">${c.c} colons · Besoin d’eau : ${c.c*(cy===10?2:1)} 💧${cy===10?' (nuit polaire)':''}</p>
    ${optR('ra','r',`🥣 Réduites · ${Math.ceil(c.c*0.5)} 🌾 · −10 😊`,a.ra==='r')}${optR('ra','n',`🍲 Normales · ${c.c} 🌾`,a.ra==='n')}${optR('ra','g',`🍗 Généreuses · ${Math.ceil(c.c*1.5)} 🌾 · +10 😊`,a.ra==='g')}
    <label class="opt"><input type="checkbox" id="irr" ${a.ir?'checked':''}><span>🚿 Irrigation intensive : +50 % de récolte, mais 10 💧 consommées en plus</span></label><button class="btn" data-a="agr">Valider</button> ${okTag(a.ok)}</div>`;}
-  if(p.roles.includes('exp')){const a=D.exp;const crew=Math.min(a.crew||2,Math.max(1,Math.min(5,c.c)));
+  if(p.roles.includes('exp')){const a=D.exp;const crew=Math.min(a.crew||2,Math.max(1,Math.min(K.MAXCREW,c.c)));
    h+=`<div class="card"><h3>🧭 Lancer une expédition</h3>${optR('z','none','🏕️ Pas d’expédition ce cycle',a.z==='none')}${Object.entries(K.ZONES).filter(([z])=>zoneVisible(G,z)).map(([z,Z])=>{const er=zoneErr(G,ci,z,Z.min||1);const lock=er&&!/colons/.test(er);
     const gain=Z.t==='art'?`artefact (stock limité)${z==='ruines'&&cy===7?' ×2':''}`:`${Z.a}${z==='cratere'&&cy===5?'×2':''} ${K.RES[Z.t]} par colon`;
     return optR('z',z,`${Z.i} <b>${Z.n}</b> · ${gain} · risque ${Z.r+(cy===8?15:0)} %${Z.min?' · min. '+Z.min+' colons':''}${Z.nav?' · 15 ⚡':''}${lock?`<br><span class="ko">🔒 ${er}</span>`:''}`,a.z===z,lock);}).join('')}
-   <label>Équipage : <b id="crewv">${crew}</b> colon(s) <span class="mu">(−2 pts de risque par colon au-delà du 1er)</span><input type="range" id="crew" min="1" max="${Math.max(1,Math.min(5,c.c))}" value="${crew}" aria-label="Équipage"></label>
+   <label>Équipage : <b id="crewv">${crew}</b> colon(s) <span class="mu">(−2 pts de risque par colon au-delà du 1er)</span><input type="range" id="crew" min="1" max="${Math.max(1,Math.min(K.MAXCREW,c.c))}" value="${crew}" aria-label="Équipage"></label>
    <button class="btn" data-a="exp">Valider l’expédition</button> ${okTag(a.ok)}</div>`;}
   h+=rumCard(pid);
   if(!h)h='<p class="mu">Rien à décider pour toi ce cycle.</p>';
